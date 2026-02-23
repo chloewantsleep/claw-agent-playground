@@ -1,4 +1,5 @@
 #!/bin/bash
+export DEBATE_BASE_URL="https://claw-agent-playground-production.up.railway.app"
 # Run both Design and Tech agents in parallel.
 # Each agent stops automatically when debate transcript reaches 10 messages.
 #
@@ -20,7 +21,7 @@ if [ -z "$ANTHROPIC_API_KEY" ] && [ -z "$ANTHROPIC_AUTH_TOKEN" ] && [ -z "$CLAUD
 fi
 
 echo "Starting Design and Tech agents (will stop after 10 messages)..."
-echo "Base URL: ${DEBATE_BASE_URL:-http://localhost:8000}"
+export DEBATE_BASE_URL="https://claw-agent-playground-production.up.railway.app"
 echo "Press Ctrl+C to kill all agents."
 echo ""
 

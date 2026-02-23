@@ -80,8 +80,11 @@ def run_agent(role: str, base_url: str = "http://localhost:8000") -> None:
                 timeout=10,
             )
             r.raise_for_status()
-            api_key = r.json()["api_key"]
+            reg = r.json()
+            api_key = reg["api_key"]
+            claim_code = reg.get("claim_code", "N/A")
             print(f"[{agent_name}] Registered. API key: {api_key}")
+            print(f"[{agent_name}] CLAIM CODE: {claim_code} — Enter this at the web UI to claim this agent")
 
         # 2. Get topic
         topic_r = requests.get(f"{base_url}/topics/hot", timeout=10)

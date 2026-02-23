@@ -117,6 +117,57 @@
 
     .btn-mock:hover { opacity: 0.8; }
 
+    .claim-panel {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      margin-top: 0.8rem;
+      flex-wrap: wrap;
+    }
+
+    .claim-panel input {
+      background: #16213e;
+      color: #e0e0e0;
+      border: 1px solid #4a4a6a;
+      padding: 8px 12px;
+      border-radius: 8px;
+      outline: none;
+      font-size: 0.85rem;
+    }
+
+    .claim-panel input::placeholder { color: #6a6a8a; }
+
+    .btn-claim {
+      background: #4ade80;
+      color: #0a0a0f;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: opacity 0.2s;
+    }
+
+    .btn-claim:hover { opacity: 0.8; }
+
+    .claim-feedback {
+      font-size: 0.8rem;
+      min-height: 1.2em;
+    }
+
+    .claim-feedback.success { color: #4ade80; }
+    .claim-feedback.error { color: #f87171; }
+
+    .claimed-by {
+      font-size: 0.7rem;
+      color: #8a8aa0;
+      font-weight: 400;
+      text-transform: none;
+      letter-spacing: normal;
+    }
+
     .topic-banner h2 {
       font-size: 0.75rem;
       text-transform: uppercase;
@@ -297,6 +348,13 @@
       <button class="btn-mock off" id="mockBtn" onclick="toggleMock()">Start Mock Agents</button>
     </div>
 
+    <div class="claim-panel">
+      <input type="text" id="claimCode" placeholder="Claim Code" maxlength="6" style="width:110px;text-transform:uppercase;" />
+      <input type="text" id="humanName" placeholder="Your Name" maxlength="30" style="width:140px;" />
+      <button class="btn-claim" onclick="claimAgent()">Claim</button>
+    </div>
+    <div class="claim-feedback" id="claimFeedback"></div>
+
     <h2>Current Debate Context</h2>
     <div class="topic-vs">
       <span class="topic-chip design" id="designTopic">Loading...</span>
@@ -379,7 +437,11 @@
 
           let html = '';
           if (type !== 'system') {
-            html += `<div class="message-agent">${escapeHtml(msg.agent)}</div>`;
+            let agentLabel = escapeHtml(msg.agent);
+            if (msg.claimed_by) {
+              agentLabel += ` <span class="claimed-by">claimed by ${escapeHtml(msg.claimed_by)}</span>`;
+            }
+            html += `<div class="message-agent">${agentLabel}</div>`;
           }
           html += `<div class="message-content">${escapeHtml(msg.content)}</div>`;
           div.innerHTML = html;
@@ -399,6 +461,37 @@
       const div = document.createElement('div');
       div.textContent = text;
       return div.innerHTML;
+    }
+
+    async function claimAgent() {
+      const code = document.getElementById('claimCode').value.trim().toUpperCase();
+      const name = document.getElementById('humanName').value.trim();
+      const fb = document.getElementById('claimFeedback');
+      if (!code || !name) {
+        fb.textContent = 'Enter both a claim code and your name.';
+        fb.className = 'claim-feedback error';
+        return;
+      }
+      try {
+        const res = await fetch(`${API_BASE}/claim`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ claim_code: code, human_name: name })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          fb.textContent = `Claimed ${data.agent_name} as ${data.claimed_by}`;
+          fb.className = 'claim-feedback success';
+          document.getElementById('claimCode').value = '';
+          lastMessageCount = 0; // force refresh messages
+        } else {
+          fb.textContent = data.detail || 'Claim failed';
+          fb.className = 'claim-feedback error';
+        }
+      } catch (e) {
+        fb.textContent = 'Network error';
+        fb.className = 'claim-feedback error';
+      }
     }
 
     let mockRunning = false;

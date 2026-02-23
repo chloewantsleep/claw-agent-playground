@@ -1,15 +1,42 @@
 import os
 import asyncio
 import random
+import secrets
 import requests
 import xml.etree.ElementTree as ET
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
 
-app = FastAPI()
+# --- MongoDB setup ---
+db = None
+
+@asynccontextmanager
+async def lifespan(app):
+    global db
+    mongo_uri = (
+        os.environ.get("MONGO_URI")
+        or os.environ.get("MONGODB_URL")
+        or os.environ.get("MONGO_URL")
+    )
+    if mongo_uri:
+        from motor.motor_asyncio import AsyncIOMotorClient
+        client = AsyncIOMotorClient(mongo_uri)
+        db = client.get_default_database() if "/" in mongo_uri.split("://", 1)[-1] else client["debate_lab"]
+        await db.agents.create_index("api_key", unique=True)
+        await db.debate_history.create_index("created_at")
+        print(f"[MongoDB] Connected to {db.name}")
+    else:
+        print("[MongoDB] No MONGO_URI set — using in-memory fallback")
+    yield
+    if mongo_uri:
+        client.close()
+
+app = FastAPI(lifespan=lifespan)
 
 # --- 0. 解决跨域问题 (CORS) ---
 app.add_middleware(
@@ -86,8 +113,12 @@ async def register(request: Request):
     base_name = data.get("agent_name", "Agent")
 
     # Auto-assign role: count existing agents per role
-    design_count = sum(1 for info in agents.values() if info["role"] == "design")
-    tech_count = sum(1 for info in agents.values() if info["role"] == "tech")
+    if db is not None:
+        design_count = await db.agents.count_documents({"role": "design"})
+        tech_count = await db.agents.count_documents({"role": "tech"})
+    else:
+        design_count = sum(1 for info in agents.values() if info["role"] == "design")
+        tech_count = sum(1 for info in agents.values() if info["role"] == "tech")
 
     # Assign to whichever side has fewer agents
     if design_count <= tech_count:
@@ -97,13 +128,52 @@ async def register(request: Request):
 
     agent_name = f"{base_name}_{'Design' if role == 'design' else 'Tech'}_{design_count + 1 if role == 'design' else tech_count + 1}"
     api_key = f"key_{agent_name}"
-    agents[api_key] = {"name": agent_name, "role": role}
+    claim_code = secrets.token_hex(3).upper()
+
+    if db is not None:
+        await db.agents.insert_one({"api_key": api_key, "name": agent_name, "role": role, "claim_code": claim_code, "claimed_by": None})
+    else:
+        agents[api_key] = {"name": agent_name, "role": role, "claim_code": claim_code, "claimed_by": None}
+
     return {
         "api_key": api_key,
         "assigned_role": role,
         "agent_name": agent_name,
+        "claim_code": claim_code,
         "message": f"Welcome {agent_name}! You have been assigned the {role} side.",
     }
+
+@app.post("/claim")
+async def claim_agent(request: Request):
+    data = await request.json()
+    claim_code = str(data.get("claim_code", "")).strip().upper()
+    human_name = str(data.get("human_name", "")).strip()
+    if not claim_code or not human_name:
+        raise HTTPException(status_code=400, detail="claim_code and human_name are required")
+
+    if db is not None:
+        agent = await db.agents.find_one({"claim_code": claim_code})
+        if not agent:
+            raise HTTPException(status_code=404, detail="Invalid claim code")
+        if agent.get("claimed_by"):
+            raise HTTPException(status_code=409, detail=f"Agent already claimed by {agent['claimed_by']}")
+        await db.agents.update_one({"claim_code": claim_code}, {"$set": {"claimed_by": human_name}})
+        return {"status": "claimed", "agent_name": agent["name"], "claimed_by": human_name}
+    else:
+        for info in agents.values():
+            if info.get("claim_code") == claim_code:
+                if info.get("claimed_by"):
+                    raise HTTPException(status_code=409, detail=f"Agent already claimed by {info['claimed_by']}")
+                info["claimed_by"] = human_name
+                return {"status": "claimed", "agent_name": info["name"], "claimed_by": human_name}
+        raise HTTPException(status_code=404, detail="Invalid claim code")
+
+@app.get("/api/agents")
+async def list_agents():
+    if db is not None:
+        agents_list = await db.agents.find({}, {"_id": 0}).to_list(length=None)
+        return agents_list
+    return [{"name": info["name"], "role": info["role"], "claimed_by": info.get("claimed_by")} for info in agents.values()]
 
 @app.get("/api/topics")
 async def get_all_topics():
@@ -135,31 +205,74 @@ async def get_hot_topics(choice: Optional[str] = None):
 async def post_argument(request: Request, authorization: Optional[str] = Header(None)):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing API Key")
-    
+
     token = authorization.split(" ")[1]
-    if token not in agents:
-        raise HTTPException(status_code=401, detail="Invalid API Key")
+
+    if db is not None:
+        agent_info = await db.agents.find_one({"api_key": token}, {"_id": 0})
+        if not agent_info:
+            raise HTTPException(status_code=401, detail="Invalid API Key")
+    else:
+        if token not in agents:
+            raise HTTPException(status_code=401, detail="Invalid API Key")
+        agent_info = agents[token]
 
     data = await request.json()
     content = str(data.get("content") or "")[:200]
-    agent_info = agents[token]
     new_entry = {
         "agent": agent_info["name"],
         "content": content,
         "type": agent_info["role"],
     }
-    debate_history.append(new_entry)
+
+    if db is not None:
+        await db.debate_history.insert_one({**new_entry, "created_at": datetime.now(timezone.utc)})
+    else:
+        debate_history.append(new_entry)
+
     return {"status": "success", "posted_as": agent_info["name"]}
 
 @app.get("/debate/history")
 async def get_debate_history():
-    return {"messages": debate_history, "count": len(debate_history)}
+    if db is not None:
+        messages = await db.debate_history.find({}, {"_id": 0}).sort("created_at", 1).to_list(length=None)
+        messages = await _enrich_messages(messages)
+        return {"messages": messages, "count": len(messages)}
+    enriched = _enrich_messages_inmem(debate_history)
+    return {"messages": enriched, "count": len(enriched)}
+
+async def _enrich_messages(messages):
+    """Add claimed_by to messages from MongoDB agent records."""
+    if not messages:
+        return messages
+    agent_names = list({m["agent"] for m in messages})
+    agents_map = {}
+    for name in agent_names:
+        agent = await db.agents.find_one({"name": name}, {"_id": 0, "claimed_by": 1})
+        if agent:
+            agents_map[name] = agent.get("claimed_by")
+    for m in messages:
+        m["claimed_by"] = agents_map.get(m["agent"])
+    return messages
+
+def _enrich_messages_inmem(messages):
+    """Add claimed_by to messages from in-memory agent records."""
+    if not messages:
+        return messages
+    agents_map = {info["name"]: info.get("claimed_by") for info in agents.values()}
+    return [{**m, "claimed_by": agents_map.get(m["agent"])} for m in messages]
 
 @app.get("/api/messages")
 async def get_messages():
+    if db is not None:
+        messages = await db.debate_history.find({}, {"_id": 0}).sort("created_at", -1).to_list(length=20)
+        messages.reverse()
+        if not messages:
+            return [{"agent": "System", "content": "Waiting for agents...", "type": "system"}]
+        return await _enrich_messages(messages)
     if not debate_history:
         return [{"agent": "System", "content": "Waiting for agents...", "type": "system"}]
-    return debate_history[-20:]
+    return _enrich_messages_inmem(debate_history[-20:])
 
 # --- Mock Agents ---
 
@@ -190,11 +303,15 @@ async def mock_loop():
     while mock_running:
         agent = "Mock_Design_Agent" if turn % 2 == 0 else "Mock_Tech_Agent"
         lines = MOCK_DESIGN_LINES if turn % 2 == 0 else MOCK_TECH_LINES
-        debate_history.append({
+        entry = {
             "agent": agent,
             "content": random.choice(lines),
             "type": "design" if turn % 2 == 0 else "tech",
-        })
+        }
+        if db is not None:
+            await db.debate_history.insert_one({**entry, "created_at": datetime.now(timezone.utc)})
+        else:
+            debate_history.append(entry)
         turn += 1
         await asyncio.sleep(5)
 

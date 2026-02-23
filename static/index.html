@@ -93,6 +93,30 @@
 
     .btn-change:hover { opacity: 0.8; }
 
+    .btn-mock {
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: 1px solid #4a4a6a;
+      font-size: 0.85rem;
+    }
+
+    .btn-mock.off {
+      background: rgba(74, 222, 128, 0.1);
+      color: #4ade80;
+      border-color: rgba(74, 222, 128, 0.3);
+    }
+
+    .btn-mock.on {
+      background: rgba(248, 113, 113, 0.1);
+      color: #f87171;
+      border-color: rgba(248, 113, 113, 0.3);
+    }
+
+    .btn-mock:hover { opacity: 0.8; }
+
     .topic-banner h2 {
       font-size: 0.75rem;
       text-transform: uppercase;
@@ -270,6 +294,7 @@
         <option value="Future Cities">Future Cities</option>
       </select>
       <button class="btn-change" onclick="fetchTopic()">Switch Topic</button>
+      <button class="btn-mock off" id="mockBtn" onclick="toggleMock()">Start Mock Agents</button>
     </div>
 
     <h2>Current Debate Context</h2>
@@ -376,10 +401,44 @@
       return div.innerHTML;
     }
 
+    let mockRunning = false;
+    const mockBtn = document.getElementById('mockBtn');
+
+    async function checkMockStatus() {
+      try {
+        const res = await fetch(`${API_BASE}/mock/status`);
+        const data = await res.json();
+        mockRunning = data.running;
+        updateMockBtn();
+      } catch (e) {}
+    }
+
+    function updateMockBtn() {
+      if (mockRunning) {
+        mockBtn.textContent = 'Stop Mock Agents';
+        mockBtn.className = 'btn-mock on';
+      } else {
+        mockBtn.textContent = 'Start Mock Agents';
+        mockBtn.className = 'btn-mock off';
+      }
+    }
+
+    async function toggleMock() {
+      const endpoint = mockRunning ? '/mock/stop' : '/mock/start';
+      try {
+        const res = await fetch(`${API_BASE}${endpoint}`, { method: 'POST' });
+        const data = await res.json();
+        mockRunning = !mockRunning;
+        updateMockBtn();
+      } catch (e) {
+        console.error('Mock toggle failed:', e);
+      }
+    }
+
     fetchTopic();
     fetchMessages();
+    checkMockStatus();
     setInterval(fetchMessages, 3000);
-    // 每分钟自动同步一次当前主题
     setInterval(fetchTopic, 60000);
   </script>
 </body>

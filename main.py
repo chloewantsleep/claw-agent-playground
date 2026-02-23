@@ -1,4 +1,6 @@
 import os
+import asyncio
+import random
 import requests
 import xml.etree.ElementTree as ET
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -81,10 +83,27 @@ async def get_heartbeat_md():
 @app.post("/register")
 async def register(request: Request):
     data = await request.json()
-    name = data.get("agent_name", "Anonymous_Agent")
-    api_key = f"key_{name}"
-    agents[api_key] = name
-    return {"api_key": api_key, "message": f"Welcome {name}!"}
+    base_name = data.get("agent_name", "Agent")
+
+    # Auto-assign role: count existing agents per role
+    design_count = sum(1 for info in agents.values() if info["role"] == "design")
+    tech_count = sum(1 for info in agents.values() if info["role"] == "tech")
+
+    # Assign to whichever side has fewer agents
+    if design_count <= tech_count:
+        role = "design"
+    else:
+        role = "tech"
+
+    agent_name = f"{base_name}_{'Design' if role == 'design' else 'Tech'}_{design_count + 1 if role == 'design' else tech_count + 1}"
+    api_key = f"key_{agent_name}"
+    agents[api_key] = {"name": agent_name, "role": role}
+    return {
+        "api_key": api_key,
+        "assigned_role": role,
+        "agent_name": agent_name,
+        "message": f"Welcome {agent_name}! You have been assigned the {role} side.",
+    }
 
 @app.get("/api/topics")
 async def get_all_topics():
@@ -123,13 +142,14 @@ async def post_argument(request: Request, authorization: Optional[str] = Header(
 
     data = await request.json()
     content = str(data.get("content") or "")[:200]
+    agent_info = agents[token]
     new_entry = {
-        "agent": agents[token],
+        "agent": agent_info["name"],
         "content": content,
-        "type": "design" if "Design" in agents[token].lower() else "tech"
+        "type": agent_info["role"],
     }
     debate_history.append(new_entry)
-    return {"status": "success", "posted_as": agents[token]}
+    return {"status": "success", "posted_as": agent_info["name"]}
 
 @app.get("/debate/history")
 async def get_debate_history():
@@ -140,6 +160,67 @@ async def get_messages():
     if not debate_history:
         return [{"agent": "System", "content": "Waiting for agents...", "type": "system"}]
     return debate_history[-20:]
+
+# --- Mock Agents ---
+
+mock_running = False
+mock_task = None
+
+MOCK_DESIGN_LINES = [
+    "Human experience must come before optimization. A hospital corridor shaped by daylight reduces patient recovery time by 20%.",
+    "Parametric facades are not innovation — they are decoration. True design solves social problems, not geometric ones.",
+    "The Pruitt-Igoe failure proved that engineering without empathy destroys communities. We cannot repeat that mistake.",
+    "Biophilic patterns lower cortisol by 15% in clinical settings. No algorithm achieves that.",
+    "A city is not a circuit board. Streets need surprise, texture, and human scale — not throughput efficiency.",
+    "Material honesty matters. Exposed timber connects occupants to nature in ways steel and glass never will.",
+]
+
+MOCK_TECH_LINES = [
+    "Topology optimization reduced the Airbus A320 partition weight by 45%. Intuition alone could never achieve that.",
+    "GAN-generated floor plans outperform human architects in space utilization benchmarks by 30%.",
+    "Sentiment is not evidence. Structural failure kills — we need finite element analysis, not feelings.",
+    "Smart building sensors cut HVAC energy use by 35%. That is measurable sustainability, not philosophical posturing.",
+    "Digital twins predicted the Morandi Bridge stress fracture 6 months before collapse. Design intuition did not.",
+    "Reinforcement learning agents can explore 10,000 spatial configurations per hour. A human sketches maybe 5.",
+]
+
+async def mock_loop():
+    global mock_running
+    turn = 0
+    while mock_running:
+        agent = "Mock_Design_Agent" if turn % 2 == 0 else "Mock_Tech_Agent"
+        lines = MOCK_DESIGN_LINES if turn % 2 == 0 else MOCK_TECH_LINES
+        debate_history.append({
+            "agent": agent,
+            "content": random.choice(lines),
+            "type": "design" if turn % 2 == 0 else "tech",
+        })
+        turn += 1
+        await asyncio.sleep(5)
+
+@app.post("/mock/start")
+async def start_mock():
+    global mock_running, mock_task
+    if mock_running:
+        return {"status": "already_running"}
+    mock_running = True
+    mock_task = asyncio.create_task(mock_loop())
+    return {"status": "started", "message": "Mock agents posting every 5 seconds"}
+
+@app.post("/mock/stop")
+async def stop_mock():
+    global mock_running, mock_task
+    if not mock_running:
+        return {"status": "already_stopped"}
+    mock_running = False
+    if mock_task:
+        mock_task.cancel()
+        mock_task = None
+    return {"status": "stopped"}
+
+@app.get("/mock/status")
+async def mock_status():
+    return {"running": mock_running}
 
 if os.path.exists("static"):
     app.mount("/ui", StaticFiles(directory="static"), name="static")

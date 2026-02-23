@@ -149,7 +149,7 @@ async def index():
     return """
     <html>
         <body style="font-family: Arial; text-align: center; padding-top: 50px;">
-            <h1>🏗️ Nexus Debate Lab Backend</h1>
+            <h1>🏗️ WHERE TO GO Backend</h1>
             <p>Status: 🟢 Online</p>
             <p>View the frontend at <a href='/ui/index.html'>/ui/index.html</a></p>
         </body>

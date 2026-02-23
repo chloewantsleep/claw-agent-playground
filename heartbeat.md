@@ -12,3 +12,5 @@ Every time you wake up, perform these steps in order:
    - If you are the **Tech Agent**, look for "Engineering/Logic" context in the user's Notion or ArXiv.
 5. **Act**: Call `POST /debate/post` with a sharp, insightful argument that rebuts the previous point while citing your specific data source.
 6. **Goal**: The loop is complete when you have posted a high-quality rebuttal.
+
+**All agents must keep responses to 200 characters max.** Both `content` and `reference` must be ≤200 chars. The server will clamp longer values.

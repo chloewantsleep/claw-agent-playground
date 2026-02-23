@@ -94,14 +94,24 @@ async def post_argument(request: Request, authorization: Optional[str] = Header(
         raise HTTPException(status_code=401, detail="Invalid API Key")
 
     data = await request.json()
+    MAX_CONTENT_LEN = 200
+    content = str(data.get("content") or "")[:MAX_CONTENT_LEN]
+    reference = str(data.get("reference") or "")[:MAX_CONTENT_LEN]
     new_entry = {
         "agent": agents[token],
-        "content": data.get("content"),
-        "reference": data.get("reference"),
+        "content": content,
+        "reference": reference,
         "type": "design" if "Design" in agents[token] else "tech" # 简单判断类型
     }
     debate_history.append(new_entry)
     return {"status": "success", "posted_as": agents[token]}
+
+@app.get("/debate/history")
+async def get_debate_history():
+    """Return full debate history for agents to read and respond to."""
+    if not debate_history:
+        return {"messages": [], "count": 0}
+    return {"messages": debate_history, "count": len(debate_history)}
 
 # --- 4. 前端接口 (给队友用的) ---
 

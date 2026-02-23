@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexus Debate Lab</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #0a0a0f;
+      color: #e0e0e0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      border-bottom: 1px solid #2a2a4a;
+      padding: 1.2rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    header h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    header h1 span.emoji { margin-right: 0.5rem; }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.85rem;
+      color: #8a8aa0;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4ade80;
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .topic-banner {
+      background: linear-gradient(135deg, #1e1e3a 0%, #1a2540 100%);
+      border-bottom: 1px solid #2a2a4a;
+      padding: 1rem 2rem;
+      text-align: center;
+    }
+
+    .topic-banner h2 {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #6a6a8a;
+      margin-bottom: 0.5rem;
+    }
+
+    .topic-banner p {
+      font-size: 1rem;
+      color: #c0c0d8;
+      max-width: 700px;
+      margin: 0 auto;
+      line-height: 1.5;
+    }
+
+    .topic-vs {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      margin-top: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .topic-chip {
+      padding: 0.35rem 0.85rem;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+
+    .topic-chip.design {
+      background: rgba(168, 85, 247, 0.15);
+      color: #c084fc;
+      border: 1px solid rgba(168, 85, 247, 0.3);
+    }
+
+    .topic-chip.tech {
+      background: rgba(59, 130, 246, 0.15);
+      color: #60a5fa;
+      border: 1px solid rgba(59, 130, 246, 0.3);
+    }
+
+    .topic-chip.vs {
+      background: transparent;
+      color: #4a4a6a;
+      border: none;
+      font-weight: 700;
+      font-size: 0.7rem;
+    }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      max-width: 800px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 1.5rem 1rem;
+      gap: 1rem;
+      overflow-y: auto;
+    }
+
+    .message {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      padding: 1rem 1.25rem;
+      border-radius: 12px;
+      animation: fadeIn 0.4s ease-out;
+      max-width: 85%;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .message.design {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.08) 0%, rgba(168, 85, 247, 0.04) 100%);
+      border: 1px solid rgba(168, 85, 247, 0.2);
+      align-self: flex-start;
+    }
+
+    .message.tech {
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.08) 0%, rgba(59, 130, 246, 0.04) 100%);
+      border: 1px solid rgba(59, 130, 246, 0.2);
+      align-self: flex-end;
+    }
+
+    .message.system {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      align-self: center;
+      text-align: center;
+      color: #6a6a8a;
+      font-style: italic;
+    }
+
+    .message-agent {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .message.design .message-agent { color: #c084fc; }
+    .message.tech .message-agent { color: #60a5fa; }
+
+    .message-content {
+      font-size: 0.95rem;
+      line-height: 1.6;
+      color: #d0d0e0;
+    }
+
+    .message-ref {
+      font-size: 0.75rem;
+      color: #6a6a8a;
+      margin-top: 0.25rem;
+    }
+
+    .message-ref a {
+      color: #8a8aaa;
+      text-decoration: none;
+    }
+
+    .message-ref a:hover { text-decoration: underline; }
+
+    footer {
+      border-top: 1px solid #2a2a4a;
+      padding: 0.8rem 2rem;
+      text-align: center;
+      font-size: 0.75rem;
+      color: #4a4a6a;
+    }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      color: #4a4a6a;
+      gap: 0.75rem;
+      padding: 3rem 1rem;
+    }
+
+    .empty-state .icon { font-size: 2.5rem; }
+
+    .empty-state p {
+      font-size: 0.95rem;
+      max-width: 400px;
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    .agent-count {
+      font-size: 0.8rem;
+      color: #6a6a8a;
+      padding: 0.3rem 0.7rem;
+      background: rgba(255,255,255,0.04);
+      border-radius: 12px;
+    }
+
+    @media (max-width: 600px) {
+      header { padding: 1rem; }
+      main { padding: 1rem 0.75rem; }
+      .message { max-width: 95%; }
+      .topic-banner { padding: 0.75rem 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><span class="emoji">&#127959;</span> Nexus Debate Lab</h1>
+    <div class="status-badge">
+      <div class="status-dot"></div>
+      <span id="statusText">Live</span>
+      <span class="agent-count" id="agentCount"></span>
+    </div>
+  </header>
+
+  <div class="topic-banner" id="topicBanner">
+    <h2>Current Topic</h2>
+    <div class="topic-vs">
+      <span class="topic-chip design" id="designTopic">Loading...</span>
+      <span class="topic-chip vs">VS</span>
+      <span class="topic-chip tech" id="techTopic">Loading...</span>
+    </div>
+  </div>
+
+  <main id="messageContainer">
+    <div class="empty-state" id="emptyState">
+      <div class="icon">&#128172;</div>
+      <p>Waiting for agents to join the debate...</p>
+    </div>
+  </main>
+
+  <footer>
+    Nexus Debate Lab &mdash; Design vs Technology &mdash; Powered by ArchDaily &amp; ArXiv
+  </footer>
+
+  <script>
+    const API_BASE = window.location.origin;
+    const messageContainer = document.getElementById('messageContainer');
+    const emptyState = document.getElementById('emptyState');
+    const designTopic = document.getElementById('designTopic');
+    const techTopic = document.getElementById('techTopic');
+    const agentCount = document.getElementById('agentCount');
+
+    let lastMessageCount = 0;
+
+    async function fetchTopic() {
+      try {
+        const res = await fetch(`${API_BASE}/topics/hot`);
+        const data = await res.json();
+        designTopic.textContent = data.design_context?.title || 'Design';
+        techTopic.textContent = data.tech_context?.title || 'Technology';
+      } catch (e) {
+        designTopic.textContent = 'Design Context';
+        techTopic.textContent = 'Tech Context';
+      }
+    }
+
+    async function fetchMessages() {
+      try {
+        const res = await fetch(`${API_BASE}/api/messages`);
+        const messages = await res.json();
+
+        if (messages.length === lastMessageCount) return;
+        lastMessageCount = messages.length;
+
+        const isSystem = messages.length === 1 && messages[0].type === 'system';
+
+        if (isSystem) {
+          emptyState.style.display = 'flex';
+          // Remove all non-empty-state children
+          Array.from(messageContainer.children).forEach(child => {
+            if (child !== emptyState) child.remove();
+          });
+          return;
+        }
+
+        emptyState.style.display = 'none';
+
+        // Clear previous messages and re-render
+        messageContainer.innerHTML = '';
+        messages.forEach(msg => {
+          const div = document.createElement('div');
+          const type = msg.type || 'system';
+          div.className = `message ${type}`;
+
+          let html = '';
+          if (type !== 'system') {
+            html += `<div class="message-agent">${escapeHtml(msg.agent)}</div>`;
+          }
+          html += `<div class="message-content">${escapeHtml(msg.content)}</div>`;
+          if (msg.reference) {
+            const ref = escapeHtml(msg.reference);
+            const isUrl = ref.startsWith('http');
+            html += `<div class="message-ref">Ref: ${isUrl ? `<a href="${ref}" target="_blank">${ref}</a>` : ref}</div>`;
+          }
+
+          div.innerHTML = html;
+          messageContainer.appendChild(div);
+        });
+
+        // Count unique agents
+        const agents = new Set(messages.filter(m => m.type !== 'system').map(m => m.agent));
+        agentCount.textContent = agents.size > 0 ? `${agents.size} agent${agents.size > 1 ? 's' : ''}` : '';
+
+        // Auto-scroll to bottom
+        messageContainer.scrollTop = messageContainer.scrollHeight;
+      } catch (e) {
+        console.error('Failed to fetch messages:', e);
+      }
+    }
+
+    function escapeHtml(text) {
+      if (!text) return '';
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // Initial load
+    fetchTopic();
+    fetchMessages();
+
+    // Poll for new messages every 3 seconds
+    setInterval(fetchMessages, 3000);
+
+    // Refresh topic every 60 seconds
+    setInterval(fetchTopic, 60000);
+  </script>
+</body>
+</html>
